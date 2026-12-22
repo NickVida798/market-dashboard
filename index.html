@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>美股市場情緒與波動率儀表板</title>
+  <style>
+    :root {
+      --bg: #08090c;
+      --card: #111318;
+      --card-2: #171a21;
+      --border: #232732;
+      --text: #eef1f6;
+      --muted: #8b93a6;
+      --red: #ef4444;
+      --green: #22c55e;
+      --orange: #f59e0b;
+      --blue: #3b82f6;
+      --pill-bg: #1e222d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      line-height: 1.5;
+      padding: 18px 14px 48px;
+      font-variant-numeric: tabular-nums;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+    .row-between { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    .title-lg { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--pill-bg); color: var(--text); border: 1px solid var(--border);
+    }
+    .btn {
+      background: var(--pill-bg); color: var(--text); border: 1px solid var(--border);
+      padding: 5px 12px; border-radius: 8px; font-size: 12px; cursor: pointer;
+      transition: .15s;
+    }
+    .btn:hover { background: #272c3a; }
+    .btn-white { background: #f3f4f6; color: #111; border-color: #f3f4f6; font-weight: 700; }
+    .btn-white:hover { background: #fff; }
+    .seg { display: inline-flex; background: #0d0f14; border: 1px solid var(--border); border-radius: 999px; padding: 3px; }
+    .seg button {
+      border: none; background: transparent; color: var(--muted); padding: 4px 16px;
+      border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .seg button.active { background: #f3f4f6; color: #111; }
+
+    .grid-2 { display: grid; grid-template-columns: 320px 1fr; gap: 20px; margin-top: 14px; }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .subcard {
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 16px;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    .big-num { font-size: 30px; font-weight: 800; letter-spacing: -0.5px; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .warn { color: var(--orange); }
+
+    .chart-box { position: relative; width: 100%; user-select: none; }
+    svg { display: block; width: 100%; overflow: visible; }
+    .chk-row { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+    .chk-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+    .input-grid input {
+      width: 100%; background: #0d0f14; border: 1px solid var(--border);
+      color: var(--text); padding: 7px 10px; border-radius: 8px; font-size: 13px; margin-top: 4px;
+    }
+
+    /* 第二張圖風格：市場情緒與估值 */
+    .bar-row { display: grid; grid-template-columns: 62px 1fr 72px; align-items: center; gap: 12px; margin: 10px 0; font-size: 13px; }
+    .bar-track { height: 9px; background: #1e2330; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #16a34a, #22c55e); border-radius: 999px; }
+    .stat-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0 20px; }
+    .stat-box { background: #161b26; border: 1px solid #242b3b; border-radius: 10px; padding: 12px; text-align: center; }
+    .stat-box .v { font-size: 20px; font-weight: 800; margin-top: 4px; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #1d2230; text-align: center; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .hl-blue { background: rgba(59,130,246,.22); border: 1px solid #3b82f6; color: #93c5fd; border-radius: 6px; padding: 2px 8px; font-weight: 700; display: inline-block; }
+    .hl-orange { background: rgba(245,158,11,.22); border: 1px solid #f59e0b; color: #fcd34d; border-radius: 6px; padding: 2px 8px; font-weight: 700; display: inline-block; }
+    .hl-green { background: rgba(34,197,94,.22); border: 1px solid #22c55e; color: #86efac; border-radius: 6px; padding: 2px 8px; font-weight: 700; display: inline-block; }
+    .legend-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 12px; }
+    .status-bar { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+    .loading { text-align: center; padding: 60px 20px; color: var(--muted); }
+  </style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="loading">正在載入最新市場數據…</div></div>
+
+<script>
+const STATE = {
+  data: null,
+  asset: "voo",       // voo | qqq
+  pinnedIdx: null,    // 點擊鎖定的索引，null 表示顯示最新
+  hoverIdx: null,
+  showEma200d: true,
+  showEma200w: false,
+  rsiLow: 30,
+  rsiHigh: 70,
+  expandBars: false,
+  tableFollowPin: false,
+};
+
+function cnnLabel(v) {
+  if (v < 25) return { text: "極度恐懼", color: "#ef4444" };
+  if (v < 45) return { text: "恐懼", color: "#f97316" };
+  if (v < 55) return { text: "中性", color: "#9ca3af" };
+  if (v < 75) return { text: "貪婪", color: "#4ade80" };
+  return { text: "極度貪婪", color: "#22c55e" };
+}
+function volTag(v, isVxn) {
+  const high = isVxn ? 30 : 25;
+  const low = isVxn ? 18 : 15;
+  if (v >= high) return { text: "高波動", bg: "rgba(239,68,68,.2)", color: "#f87171" };
+  if (v >= low) return { text: "中波動", bg: "rgba(245,158,11,.2)", color: "#fbbf24" };
+  return { text: "低波動", bg: "rgba(34,197,94,.2)", color: "#4ade80" };
+}
+function fmtPct(v) {
+  if (v == null || isNaN(v)) return "--";
+  return (v >= 0 ? "+" : "") + v.toFixed(2) + "%";
+}
+
+async function loadData() {
+  try {
+    const res = await fetch(`./data.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error("尚未產生 data.json，請先至 GitHub Actions 手動執行一次抓取。");
+    STATE.data = await res.json();
+    render();
+  } catch (e) {
+    document.getElementById("app").innerHTML = `<div class="card loading">⚠️ ${e.message}<br><br><button class="btn" onclick="loadData()">重新載入</button></div>`;
+  }
+}
+
+function getActiveIdx() {
+  const n = STATE.data.daily.length;
+  if (STATE.hoverIdx !== null) return STATE.hoverIdx;
+  if (STATE.pinnedIdx !== null) return STATE.pinnedIdx;
+  return n - 1;
+}
+
+function drawGauge(score) {
+  const cx = 140, cy = 128, r = 92;
+  const segs = [
+    [0, 25, "#ef4444", "EXTREME FEAR"],
+    [25, 45, "#3f3f46", "FEAR"],
+    [45, 55, "#27272a", "NEUTRAL"],
+    [55, 75, "#3f3f46", "GREED"],
+    [75, 100, "#27272a", "EXTREME GREED"],
+  ];
+  const activeSeg = score < 25 ? 0 : score < 45 ? 1 : score < 55 ? 2 : score < 75 ? 3 : 4;
+  const activeColors = ["#ef4444", "#f97316", "#eab308", "#4ade80", "#22c55e"];
+  const toXY = (pct, rad) => {
+    const ang = Math.PI - (pct / 100) * Math.PI;
+    return [cx + rad * Math.cos(ang), cy - rad * Math.sin(ang)];
+  };
+  let paths = "";
+  segs.forEach(([a, b, col], idx) => {
+    const [x1, y1] = toXY(a, r), [x2, y2] = toXY(b, r);
+    const fillCol = idx === activeSeg ? activeColors[idx] : "#23262f";
+    paths += `<path d="M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}" fill="none" stroke="${fillCol}" stroke-width="28" stroke-linecap="butt"/>`;
+  });
+  const [nx, ny] = toXY(Math.max(0, Math.min(100, score)), r - 4);
+  return `
+  <svg viewBox="0 0 280 150" style="max-width:280px;margin:6px auto 0;">
+    ${paths}
+    <line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="${cx}" cy="${cy}" r="6" fill="#fff"/>
+    <text x="${cx}" y="${cy + 18}" text-anchor="middle" fill="#fff" font-size="24" font-weight="800">${score.toFixed(1)}</text>
+    <text x="36" y="${cy + 14}" fill="#8b93a6" font-size="10">0</text>
+    <text x="236" y="${cy + 14}" fill="#8b93a6" font-size="10">100</text>
+  </svg>`;
+}
+
+function makeLineSvg({ id, values, dates, height = 145, minY, maxY, activeIdx, lineColor = "#e5e7eb", hLines = [], extraLines = [], highlightAbove = null, shadeBand = null, valueFmt = v => v.toFixed(1) }) {
+  const W = 740, H = height, padL = 46, padR = 14, padT = 12, padB = 26;
+  const cw = W - padL - padR, ch = H - padT - padB;
+  const n = values.length;
+  const xs = i => padL + (i / Math.max(1, n - 1)) * cw;
+  const ys = v => padT + (1 - (v - minY) / Math.max(1e-6, maxY - minY)) * ch;
+
+  let grid = "";
+  if (shadeBand) {
+    const yTop = ys(shadeBand[1]), yBot = ys(shadeBand[0]);
+    grid += `<rect x="${padL}" y="${yTop}" width="${cw}" height="${Math.max(0, yBot - yTop)}" fill="rgba(255,255,255,0.04)"/>`;
+  }
+  hLines.forEach(hl => {
+    const y = ys(hl.y);
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${hl.color || '#2c3140'}" stroke-dasharray="3,4" stroke-width="1"/>`;
+    grid += `<text x="${padL - 6}" y="${y + 3}" text-anchor="end" fill="#6f778a" font-size="10">${hl.label ?? hl.y}</text>`;
+  });
+
+  const makePath = arr => arr.map((v, i) => v == null ? "" : `${i === 0 || arr[i-1] == null ? "M" : "L"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join(" ");
+  let extras = "";
+  extraLines.forEach(el => {
+    extras += `<path d="${makePath(el.values)}" fill="none" stroke="${el.color}" stroke-width="1.5" opacity="0.9"/>`;
+  });
+
+  let dots = "";
+  if (highlightAbove != null) {
+    values.forEach((v, i) => {
+      if (v != null && v >= highlightAbove) {
+        dots += `<circle cx="${xs(i).toFixed(1)}" cy="${ys(v).toFixed(1)}" r="2.6" fill="#ef4444"/>`;
+      }
+    });
+  }
+
+  const ax = xs(activeIdx), av = values[activeIdx], ay = ys(av ?? minY);
+  const dateTicks = [0, Math.floor(n * 0.5), n - 1].map(idx => `<text x="${xs(idx)}" y="${H - 6}" text-anchor="${idx===0?'start':idx===n-1?'end':'middle'}" fill="#6f778a" font-size="10">${dates[idx].slice(5)}</text>`).join("");
+
+  return `
+  <div class="chart-box" data-sync-chart="1" id="${id}">
+    <svg viewBox="0 0 ${W} ${H}">
+      ${grid}
+      ${extras}
+      <path d="${makePath(values)}" fill="none" stroke="${lineColor}" stroke-width="1.7"/>
+      ${dots}
+      <line x1="${ax}" y1="${padT}" x2="${ax}" y2="${H - padB}" stroke="#f59e0b" stroke-dasharray="3,3" stroke-width="1" opacity="0.85"/>
+      <line x1="${padL}" y1="${ay}" x2="${W - padR}" y2="${ay}" stroke="#f59e0b" stroke-dasharray="2,3" stroke-width="0.9" opacity="0.5"/>
+      <circle cx="${ax}" cy="${ay}" r="4" fill="#f59e0b" stroke="#08090c" stroke-width="1.5"/>
+      <rect x="2" y="${ay - 9}" width="40" height="18" rx="4" fill="#fde68a"/>
+      <text x="22" y="${ay + 4}" text-anchor="middle" fill="#111" font-size="10" font-weight="700">${av != null ? valueFmt(av) : "--"}</text>
+      ${dateTicks}
+      <rect x="${Math.min(W - 82, Math.max(padL, ax - 38))}" y="${H - 20}" width="76" height="18" rx="4" fill="#f3f4f6"/>
+      <text x="${Math.min(W - 44, Math.max(padL + 38, ax))}" y="${H - 7}" text-anchor="middle" fill="#111" font-size="10" font-weight="700">${dates[activeIdx]}</text>
+    </svg>
+  </div>`;
+}
+
+function makeWeeklyVixSvg(weekly) {
+  const W = 740, H = 165, padL = 38, padR = 16, padT = 14, padB = 26;
+  const vals = weekly.map(w => w.val);
+  const minY = Math.min(12, Math.floor(Math.min(...vals) - 1));
+  const maxY = Math.max(32, Math.ceil(Math.max(...vals) + 2));
+  const cw = W - padL - padR, ch = H - padT - padB;
+  const xs = i => padL + (i / Math.max(1, weekly.length - 1)) * cw;
+  const ys = v => padT + (1 - (v - minY) / (maxY - minY)) * ch;
+
+  const hlines = [12, 20, 25, 30].filter(y => y >= minY && y <= maxY).map(y => `
+    <line x1="${padL}" y1="${ys(y)}" x2="${W - padR}" y2="${ys(y)}" stroke="#263044" stroke-dasharray="4,4"/>
+    <text x="${padL - 8}" y="${ys(y) + 4}" text-anchor="end" fill="#7c879d" font-size="11">${y}</text>`).join("");
+
+  const path = vals.map((v, i) => `${i === 0 ? "M" : "L"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join(" ");
+  const lastX = xs(vals.length - 1), lastY = ys(vals[vals.length - 1]);
+  const ticks = [0, Math.floor(weekly.length / 2), weekly.length - 1].map(i =>
+    `<text x="${xs(i)}" y="${H - 6}" text-anchor="${i===0?'start':i===weekly.length-1?'end':'middle'}" fill="#7c879d" font-size="11">${weekly[i].date.slice(5)}</text>`).join("");
+
+  return `<svg viewBox="0 0 ${W} ${H}">
+    ${hlines}
+    <path d="${path}" fill="none" stroke="#60a5fa" stroke-width="2.4" stroke-linejoin="round"/>
+    <circle cx="${lastX}" cy="${lastY}" r="4.5" fill="#93c5fd"/>
+    ${ticks}
+  </svg>`;
+}
+
+function tierMatch(val, type) {
+  if (type === "vix") return val < 12 ? 0 : val < 20 ? 1 : val < 25 ? 2 : val < 30 ? 3 : val < 40 ? 4 : 5;
+  if (type === "vxn") return val < 18 ? 0 : val < 25 ? 1 : val < 30 ? 2 : val < 40 ? 3 : val < 50 ? 4 : 5;
+  return val >= 75 ? 0 : val >= 45 ? 1 : val >= 25 ? 2 : val >= 15 ? 3 : val >= 5 ? 4 : 5;
+}
+
+function render() {
+  const d = STATE.data;
+  const rows = d.daily;
+  const idx = getActiveIdx();
+  const row = rows[idx];
+  const prevRow = rows[Math.max(0, idx - 1)];
+  const latestRow = rows[rows.length - 1];
+  const aKey = STATE.asset;
+  const aName = aKey.toUpperCase();
+  const vName = aKey === "voo" ? "VIX" : "VXN";
+  const asset = row[aKey];
+  const dates = rows.map(r => r.date);
+
+  const cnnVal = row.cnn ?? 50;
+  const cnnPrev = idx === rows.length - 1 && d.meta.cnn_prev_close != null ? d.meta.cnn_prev_close : (prevRow.cnn ?? cnnVal);
+  const cnnDiff = cnnVal - cnnPrev;
+  const cnnInfo = cnnLabel(cnnVal);
+  const latestCnnInfo = cnnLabel(latestRow.cnn ?? 50);
+
+  const cnnVals = rows.map(r => r.cnn);
+  const cnnMin = Math.min(...cnnVals), cnnMax = Math.max(...cnnVals);
+
+  const prices = rows.map(r => r[aKey].price);
+  const ema200d = rows.map(r => r[aKey].ema200d);
+  const ema200w = rows.map(r => r[aKey].ema200w);
+  const vols = rows.map(r => r[aKey].vol);
+  const rsis = rows.map(r => r[aKey].rsi);
+
+  const pricePool = [...prices];
+  if (STATE.showEma200d) pricePool.push(...ema200d.filter(Boolean));
+  if (STATE.showEma200w) pricePool.push(...ema200w.filter(Boolean));
+  const pMin = Math.min(...pricePool) * 0.985, pMax = Math.max(...pricePool) * 1.015;
+  const vMax = Math.max(40, Math.ceil(Math.max(...vols) * 1.1));
+  const periodChg = ((latestRow[aKey].price / rows[0][aKey].price) - 1) * 100;
+
+  const vTag = volTag(asset.vol, aKey === "qqq");
+  const rsiState = asset.rsi <= STATE.rsiLow ? { t: "超賣", c: "#22c55e" } : asset.rsi >= STATE.rsiHigh ? { t: "超買", c: "#ef4444" } : { t: "中性", c: "#9ca3af" };
+
+  const tableRowSource = STATE.tableFollowPin ? row : latestRow;
+  const vixTier = tierMatch(tableRowSource.voo.vol, "vix");
+  const vxnTier = tierMatch(tableRowSource.qqq.vol, "vxn");
+  const cnnTier = tierMatch(tableRowSource.cnn ?? 50, "cnn");
+
+  const tiers = [
+    ["極度貪婪", "< 12", "< 18", "≥ 75", "0.5倍"],
+    ["正常市場", "12-20", "18-25", "45-74", "1倍"],
+    ["輕度恐慌", "20-25", "25-30", "25-44", "1.5倍"],
+    ["明顯恐慌", "25-30", "30-40", "15-24", "2倍"],
+    ["高度恐慌", "30-40", "40-50", "5-14", "3倍"],
+    ["極端恐慌", "≥ 40", "≥ 50", "< 5", "4倍"],
+  ];
+
+  const allBars = [
+    ["< 12", 18, "極度貪婪"],
+    ["12-20", 36, "正常市場"],
+    ["20-25", 52, "輕度恐慌"],
+    ["25-30", 66, "明顯恐慌"],
+    ["30-40", 82, "高度恐慌"],
+    ["≥ 40", 96, "極端恐慌"],
+  ];
+  const shownBars = STATE.expandBars ? allBars : allBars.slice(3);
+
+  const isPinned = STATE.pinnedIdx !== null;
+
+  document.getElementById("app").innerHTML = `
+  <!-- 卡片 1：CNN 恐懼與貪婪指數 -->
+  <section class="card">
+    <div class="row-between">
+      <div class="title-lg">
+        CNN 恐懼與貪婪指數
+        <span class="badge" style="color:${latestCnnInfo.color}">${(latestRow.cnn ?? 0).toFixed(1)} · ${latestCnnInfo.text}</span>
+      </div>
+      <div class="status-bar">
+        <span>台北更新：${d.meta.updated_tw}</span>
+        <button class="btn" onclick="loadData()">↻ 立即刷新</button>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="subcard">
+        <div class="row-between">
+          <span class="muted">歷史情緒 · ${row.date}</span>
+          <span style="color:${cnnInfo.color};font-weight:700;font-size:13px;">${cnnInfo.text}</span>
+        </div>
+        ${drawGauge(cnnVal)}
+        <div class="muted" style="text-align:center;margin-top:6px;">
+          上次收盤 ${cnnPrev.toFixed(1)} · 變化 <span class="${cnnDiff >= 0 ? 'pos' : 'neg'}">${cnnDiff >= 0 ? '+' : ''}${cnnDiff.toFixed(1)}</span>
+        </div>
+      </div>
+      <div>
+        <div class="row-between" style="margin-bottom:6px;">
+          <span style="font-weight:700;font-size:14px;">歷史情緒走勢</span>
+          <span class="muted">區間低/高 ${cnnMin.toFixed(1)} / ${cnnMax.toFixed(1)}</span>
+        </div>
+        ${makeLineSvg({
+          id: "chart-cnn", values: cnnVals, dates, minY: 0, maxY: 100, activeIdx: idx,
+          hLines: [{y:0},{y:45},{y:55},{y:75},{y:100}]
+        })}
+        <div class="row-between" style="margin-top:8px;">
+          <span class="muted">${row.date} <b style="color:#fff">${cnnVal.toFixed(1)}</b> · <span style="color:${cnnInfo.color}">${cnnInfo.text}</span> ${isPinned ? '<span class="badge">已固定</span>' : ''}</span>
+          ${isPinned ? '<button class="btn" onclick="resetPin()">返回最新</button>' : '<span class="muted">點擊圖表可固定日期</span>'}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 卡片 2：波動觀察 -->
+  <section class="card">
+    <div class="row-between">
+      <div class="title-lg">
+        波動觀察
+        <div class="seg">
+          <button class="${aKey==='voo'?'active':''}" onclick="setAsset('voo')">VOO</button>
+          <button class="${aKey==='qqq'?'active':''}" onclick="setAsset('qqq')">QQQ</button>
+        </div>
+      </div>
+      <div class="status-bar">
+        <span>${isPinned ? '已固定 · ' + row.date : '最新日期 · ' + row.date}</span>
+        ${isPinned ? '<button class="btn" onclick="resetPin()">返回最新</button>' : ''}
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="subcard">
+          <div class="row-between"><b style="font-size:15px;">${aName}</b><span class="muted">${row.date}</span></div>
+          <div class="row-between" style="margin-top:6px;">
+            <span class="big-num">$${asset.price.toFixed(2)}</span>
+            <span class="${asset.chg>=0?'pos':'neg'}" style="font-weight:700;">${fmtPct(asset.chg)}</span>
+          </div>
+          <div class="row-between" style="margin-top:8px;">
+            <span class="muted">252 日回撤</span>
+            <span style="font-weight:600;">${asset.dd252.toFixed(2)}%</span>
+          </div>
+          <div class="chk-row">
+            <label><input type="checkbox" ${STATE.showEma200d?'checked':''} onchange="toggleEma('d')"> <span style="color:#eab308">200 日 EMA</span></label>
+            <label><input type="checkbox" ${STATE.showEma200w?'checked':''} onchange="toggleEma('w')"> <span style="color:#38bdf8">200 週 EMA</span></label>
+          </div>
+        </div>
+
+        <div class="subcard">
+          <div class="row-between"><b style="font-size:15px;">${vName}</b><span class="muted">${row.date}</span></div>
+          <div class="row-between" style="margin-top:6px;">
+            <span class="big-num">${asset.vol.toFixed(2)}</span>
+            <span class="${asset.vol_chg>=0?'pos':'neg'}" style="font-weight:700;">${fmtPct(asset.vol_chg)}</span>
+          </div>
+          <div class="row-between" style="margin-top:8px;">
+            <span class="muted">5 年分位</span>
+            <span style="font-weight:700;">${asset.vol_pct5y.toFixed(1)}%</span>
+          </div>
+          <div class="row-between" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+            <span class="muted">波動率檔位</span>
+            <span class="badge" style="background:${vTag.bg};color:${vTag.color};border-color:transparent;">${vTag.text}</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div>
+          <div class="row-between" style="margin-bottom:4px;">
+            <span style="font-size:13px;font-weight:700;">— ${aName} 股價 <span style="color:#fff">$${asset.price.toFixed(2)}</span></span>
+            <span class="muted">區間漲跌 <b class="${periodChg>=0?'pos':'neg'}">${fmtPct(periodChg)}</b></span>
+          </div>
+          ${makeLineSvg({
+            id: "chart-price", values: prices, dates, height: 155, minY: pMin, maxY: pMax, activeIdx: idx,
+            hLines: [{y: pMin, label: pMin.toFixed(0)}, {y: (pMin+pMax)/2, label: ((pMin+pMax)/2).toFixed(0)}, {y: pMax, label: pMax.toFixed(0)}],
+            extraLines: [
+              ...(STATE.showEma200d ? [{ values: ema200d, color: "#eab308" }] : []),
+              ...(STATE.showEma200w ? [{ values: ema200w, color: "#38bdf8" }] : []),
+            ],
+            valueFmt: v => v.toFixed(2)
+          })}
+        </div>
+        <div>
+          <div class="row-between" style="margin-bottom:4px;">
+            <span style="font-size:13px;font-weight:700;">— ${vName} 波動率 <span style="color:#f87171">${asset.vol.toFixed(2)}</span></span>
+            <span class="muted">● ≥ 30 高恐慌紅點</span>
+          </div>
+          ${makeLineSvg({
+            id: "chart-vol", values: vols, dates, height: 145, minY: 0, maxY: vMax, activeIdx: idx,
+            hLines: [{y:0},{y:20},{y:25},{y:30, color:"#ef4444"},{y:40}],
+            highlightAbove: 30, valueFmt: v => v.toFixed(2)
+          })}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 卡片 3：相對強弱指數 RSI 14 -->
+  <section class="card">
+    <div class="row-between">
+      <div class="title-lg">相對強弱指數 <span class="muted" style="font-size:14px;">RSI 14</span></div>
+      <span class="muted">超賣 ≤ ${STATE.rsiLow} &nbsp;|&nbsp; 超買 ≥ ${STATE.rsiHigh}</span>
+    </div>
+    <div class="grid-2">
+      <div class="subcard">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="big-num">${asset.rsi.toFixed(2)}</span>
+          <span class="badge" style="color:${rsiState.c}">${rsiState.t}</span>
+        </div>
+        <div class="muted" style="margin-top:4px;">${isPinned ? '已固定 · ' : '日期 · '}${row.date}</div>
+        <div class="input-grid">
+          <label class="muted">超賣 ≤ <input id="in-low" type="number" value="${STATE.rsiLow}" min="5" max="49"/></label>
+          <label class="muted">超買 ≥ <input id="in-high" type="number" value="${STATE.rsiHigh}" min="51" max="95"/></label>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <button class="btn btn-white" onclick="applyRsi()">套用閾值</button>
+          <button class="btn" onclick="resetRsi()">恢復預設</button>
+        </div>
+      </div>
+      <div>
+        <div style="font-size:13px;font-weight:700;margin-bottom:4px;">${aName} · RSI (14)</div>
+        ${makeLineSvg({
+          id: "chart-rsi", values: rsis, dates, height: 150, minY: 0, maxY: 100, activeIdx: idx,
+          hLines: [{y:0},{y:STATE.rsiLow, color:"#22c55e"},{y:STATE.rsiHigh, color:"#ef4444"},{y:100}],
+          shadeBand: [STATE.rsiLow, STATE.rsiHigh], valueFmt: v => v.toFixed(2)
+        })}
+        <div class="row-between" style="margin-top:6px;">
+          <span class="muted">14 個交易日 · Wilder 平滑</span>
+          ${isPinned ? '<button class="btn" onclick="resetPin()">返回最新</button>' : ''}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 卡片 4：市場情緒與估值（第二張圖） -->
+  <section class="card">
+    <div class="row-between" style="margin-bottom:10px;">
+      <div class="title-lg">市場情緒與估值</div>
+      <button class="btn" onclick="toggleBars()">${STATE.expandBars ? '收合低波動檔位' : '展開全部 6 檔'}</button>
+    </div>
+
+    ${shownBars.map(([rng, pct, lbl]) => `
+      <div class="bar-row">
+        <span class="muted" style="font-weight:700;">${rng}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+        <span style="text-align:right;font-weight:600;">${lbl}</span>
+      </div>`).join("")}
+
+    <div class="stat-3">
+      <div class="stat-box"><div class="muted">52W 最低</div><div class="v">${d.meta.vix_52w_low}</div></div>
+      <div class="stat-box"><div class="muted">50 日均線</div><div class="v">${d.meta.vix_50d_sma}</div></div>
+      <div class="stat-box"><div class="muted">52W 最高</div><div class="v">${d.meta.vix_52w_high}</div></div>
+    </div>
+
+    <div style="font-size:14px;font-weight:700;margin-bottom:8px;">近 1 年週線走勢（VIX）</div>
+    ${makeWeeklyVixSvg(d.vix_weekly)}
+
+    <div class="row-between" style="margin-top:22px;">
+      <div class="title-lg" style="font-size:16px;">美股雙波動率情緒分級速查表 <span class="badge">6檔標尺</span></div>
+      <button class="btn" onclick="toggleTableSync()">${STATE.tableFollowPin ? '切換：顯示最新檔位' : '切換：同步固定日期'}</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr><th>市場狀態</th><th>VIX(VOO)</th><th>VXN(QQQ)</th><th>CNN</th><th>觀察係數</th></tr>
+      </thead>
+      <tbody>
+        ${tiers.map((t, i) => `
+          <tr>
+            <td>${t[0]}</td>
+            <td>${i === vixTier ? `<span class="hl-blue">${t[1]}</span>` : t[1]}</td>
+            <td>${i === vxnTier ? `<span class="hl-orange">${t[2]}</span>` : t[2]}</td>
+            <td>${i === cnnTier ? `<span class="hl-green">${t[3]}</span>` : t[3]}</td>
+            <td style="font-weight:700;">${t[4]}</td>
+          </tr>`).join("")}
+      </tbody>
+    </table>
+
+    <div class="legend-tags">
+      <span class="hl-blue">藍框 = VOO(VIX) 當前檔位 (${tableRowSource.voo.vol.toFixed(2)})</span>
+      <span class="hl-orange">橙框 = QQQ(VXN) 當前檔位 (${tableRowSource.qqq.vol.toFixed(2)})</span>
+      <span class="hl-green">綠框 = CNN 當前檔位 (${(tableRowSource.cnn ?? 0).toFixed(1)})</span>
+    </div>
+    <p class="muted" style="margin-top:12px;">註：基於公開歷史波動率分級整理，僅作客觀觀察參考，不構成任何投資建議。</p>
+  </section>`;
+
+  bindSyncCharts();
+}
+
+function bindSyncCharts() {
+  const n = STATE.data.daily.length;
+  document.querySelectorAll("[data-sync-chart='1']").forEach(el => {
+    const getIdx = (e) => {
+      const rect = el.getBoundingClientRect();
+      const padL = rect.width * (46 / 740);
+      const padR = rect.width * (14 / 740);
+      const ratio = (e.clientX - rect.left - padL) / Math.max(1, rect.width - padL - padR);
+      return Math.max(0, Math.min(n - 1, Math.round(ratio * (n - 1))));
+    };
+    el.onmousemove = (e) => {
+      const idx = getIdx(e);
+      if (STATE.hoverIdx !== idx) { STATE.hoverIdx = idx; render(); }
+    };
+    el.onmouseleave = () => {
+      if (STATE.hoverIdx !== null) { STATE.hoverIdx = null; render(); }
+    };
+    el.onclick = (e) => {
+      STATE.pinnedIdx = getIdx(e);
+      STATE.hoverIdx = null;
+      render();
+    };
+  });
+}
+
+function setAsset(a) { STATE.asset = a; render(); }
+function resetPin() { STATE.pinnedIdx = null; STATE.hoverIdx = null; render(); }
+function toggleEma(k) { if (k === 'd') STATE.showEma200d = !STATE.showEma200d; else STATE.showEma200w = !STATE.showEma200w; render(); }
+function applyRsi() {
+  const lo = Number(document.getElementById("in-low").value);
+  const hi = Number(document.getElementById("in-high").value);
+  if (lo > 0 && hi < 100 && lo < hi) { STATE.rsiLow = lo; STATE.rsiHigh = hi; render(); }
+}
+function resetRsi() { STATE.rsiLow = 30; STATE.rsiHigh = 70; render(); }
+function toggleBars() { STATE.expandBars = !STATE.expandBars; render(); }
+function toggleTableSync() { STATE.tableFollowPin = !STATE.tableFollowPin; render(); }
+
+loadData();
+// 盤中若開著分頁，每 5 分鐘自動向伺服器檢查一次最新 data.json
+setInterval(loadData, 5 * 60 * 1000);
+</script>
+</body>
+</html>
